@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wind NÖ & Steiermark</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&display=swap">
+<style>
+/* VOICE: nüchtern, präzise, wie ein Messinstrument.
+   IDEA: Anemometer-Ablesetafel – jede Station ein Messfeld.
+   PICTURE: Windpfeile + Böen-Skala, Detail mit Zeitreihen.
+   COLOUR/TYPE: Aluminium, Schwarz, orange Zeiger; Geist.
+   LAYOUT: Favoriten oben als große Felder, darunter Liste aller Stationen. */
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#f7f7f8,#1c1e21);--ink:light-dark(#111214,#ececee);--mut:light-dark(#5b5f66,#9ba0a8);--line:light-dark(#cfd2d6,#2d3035);--acc:#ff4f00;--wind:light-dark(#1f6fd1,#5ea3f2);--temp:light-dark(#6a4ce2,#a594f2);--dew:light-dark(#0b8a8a,#45cfc4)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit}
+.band{padding:clamp(20px,3vw,40px) max(4vw,14px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(28px,4vw,42px);line-height:1.05;margin:0 0 6px;font-weight:700;text-wrap:balance;letter-spacing:-.01em}
+h2{font-size:20px;margin:0 0 12px;font-weight:700}
+.mut{color:var(--mut)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{border-bottom:1px solid var(--line)}
+.status{font-size:14px;color:var(--mut);display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mut);display:inline-block;margin-right:6px}
+.dot.ok{background:#0aac23}.dot.err{background:var(--acc)}
+.ctrl{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px;align-items:center}
+.ctrl input[type=search]{flex:1 1 220px;height:44px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:0 14px;font-size:16px}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.seg button{border:0;background:none;height:44px;padding:0 14px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+select,.btn{height:44px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:0 12px;cursor:pointer}
+.btn:hover,select:hover{border-color:var(--mut)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+</style>
+<header class="band top"><div class="wrap">
+  <h1>Wind Niederösterreich &amp; Steiermark</h1>
+  <div class="status"><span id="st"><span class="dot"></span>Lade Stationsdaten …</span><span id="cnt"></span></div>
+  <div class="ctrl">
+    <input type="search" id="q" placeholder="Station suchen …" aria-label="Station suchen">
+    <div class="seg" role="group" aria-label="Bundesland">
+      <button data-r="all" aria-pressed="true">Alle</button><button data-r="noe" aria-pressed="false">NÖ</button><button data-r="stm" aria-pressed="false">Steiermark</button>
+    </div>
+    <select id="sort" aria-label="Sortierung">
+      <option value="name">Name A–Z</option><option value="gust">Stärkste Böen</option><option value="wind">Stärkster Wind</option><option value="alt">Höchste Lage</option>
+    </select>
+    <button class="btn" id="reload">Aktualisieren</button>
+  </div>
+</div></header>
+
+<style>
+.favs{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.fc{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 14px 12px;cursor:pointer;position:relative;display:grid;grid-template-columns:1fr auto;gap:4px 12px}
+.fc:hover{border-color:var(--mut)}
+.fc .nm{font-weight:700;font-size:17px;line-height:1.25;padding-right:36px}
+.fc .meta{font-size:13px;color:var(--mut);grid-column:1/-1}
+.fc .big{display:flex;gap:16px;align-items:flex-end;grid-column:1}
+.fc .big b{font-size:34px;line-height:1;font-weight:700}
+.fc .big small{display:block;font-size:13px;color:var(--mut)}
+.fc .cmp{grid-column:2;grid-row:3/5;align-self:end}
+.fc .sub{grid-column:1;font-size:14px;color:var(--mut)}
+.fc .star{position:absolute;top:6px;right:6px}
+.empty{border:1px dashed var(--line);border-radius:14px;padding:18px;color:var(--mut)}
+</style>
+<section class="band" style="padding-bottom:8px"><div class="wrap">
+  <h2>Favoriten</h2>
+  <div class="favs" id="favs"><div class="empty">Noch keine Favoriten. Tippe in der Liste auf den Stern einer Station, um sie hier anzuheften.</div></div>
+</div></section>
+
+<style>
+.list{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.row{display:grid;grid-template-columns:44px minmax(0,1fr) 72px 92px 104px 72px;align-items:center;gap:8px;padding:6px 12px 6px 4px;border-top:1px solid var(--line);cursor:pointer}
+.row:first-child{border-top:0}
+.row:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}
+.row.hd{cursor:default;font-size:13px;color:var(--mut);background:none;padding-block:10px}
+.row .v{text-align:right;white-space:nowrap}
+.row .nm b{font-weight:500;display:block;line-height:1.25}
+.row .nm span{font-size:13px;color:var(--mut)}
+.row.old .nm b,.row.old .v,.row.old .dir,.fc.old .big,.fc.old .cmp,.fc.old .sub{opacity:.5}
+.dir{display:flex;align-items:center;justify-content:flex-end;gap:6px;white-space:nowrap}
+.chip{display:inline-block;min-width:44px;text-align:center;padding:2px 8px;border-radius:999px;font-weight:500}
+.g0{background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
+.g1{background:color-mix(in srgb,var(--acc) 18%,transparent)}
+.g2{background:color-mix(in srgb,var(--acc) 42%,transparent)}
+.g3{background:color-mix(in srgb,var(--acc) 72%,transparent)}
+.g4{background:var(--acc);color:#fff}
+.star{width:44px;height:44px;border:0;background:none;cursor:pointer;display:grid;place-items:center;color:var(--mut);border-radius:10px}
+.star svg{width:22px;height:22px}
+.star[aria-pressed=true]{color:var(--acc)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:13px;color:var(--mut);margin:10px 2px 0}
+.legend .chip{min-width:0;font-weight:400;color:var(--ink)}
+.fr{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-weight:500;color:var(--ink)}
+.fr::before{content:'';width:9px;height:9px;border-radius:50%;background:var(--fc);box-shadow:0 0 0 2px color-mix(in srgb,var(--fc) 25%,transparent);flex:none}
+.fr.g{--fc:light-dark(#11a04a,#3ccf74)}.fr.o{--fc:light-dark(#e09a00,#f5b733)}
+.fr.n{--fc:var(--mut);color:var(--mut);font-weight:400}
+.fr.r{--fc:light-dark(#d32f2f,#ff6b6b);color:light-dark(#b3261e,#ff8a80)}
+@media(max-width:640px){
+  .row{grid-template-columns:44px repeat(4,minmax(0,1fr));padding:8px 10px 10px 2px;row-gap:2px}
+  .row .nm{grid-column:2/-1}
+  .row .v,.row .dir{grid-row:2;display:block;text-align:left;font-size:15px}
+  .row .cw{grid-column:2}.row .cg{grid-column:3}.row .cd{grid-column:4}.row .ct{grid-column:5}
+  .row .dir svg{vertical-align:-6px}
+  .row.hd{display:none}
+  .row [data-l]::before{content:attr(data-l);display:block;font-size:12px;color:var(--mut)}
+}
+</style>
+<section class="band" style="padding-top:20px"><div class="wrap">
+  <h2>Alle Stationen mit Windmessung</h2>
+  <div class="list" id="list"></div>
+  <div class="legend">Böen (km/h):
+    <span class="chip g0">&lt; 20</span><span class="chip g1">20–39</span><span class="chip g2">40–59</span><span class="chip g3">60–89</span><span class="chip g4">≥ 90</span>
+  </div>
+  <div class="legend">Letzte Messung:
+    <span class="fr g">bis 30 min</span><span class="fr o">30 min – 2 h</span><span class="fr r">älter als 2 h (Werte blass)</span><span class="fr n">wird geprüft / unbekannt</span>
+    <span>· Pfeil zeigt, wohin der Wind weht; Text = Herkunft</span>
+  </div>
+  <p class="mut" style="font-size:13px;margin-top:18px">Ungeprüfte Rohdaten der Lawinenwarndienste (lawinen.at, CC BY 4.0). Angezeigt wird die letzte echte Windmessung aus der Messdatei jeder Station, die Ampel richtet sich nach deren Zeitstempel. Wind = Mittelwert, Böen = Maximum im Messintervall, umgerechnet von m/s in km/h. Aktualisiert sich alle 10 Minuten.</p>
+</div></section>
+
+<style>
+dialog{border:0;padding:0;background:var(--bg);color:var(--ink);width:min(980px,100vw);max-width:100vw;max-height:100dvh;border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(10,12,14,.55)}
+@media(max-width:640px){dialog{border-radius:0;height:100dvh;width:100vw}}
+.dh{display:flex;gap:12px;align-items:flex-start;padding:18px 18px 8px}
+.dh h3{margin:0;font-size:26px;line-height:1.1;flex:1}
+.dh .mut{font-size:14px;display:block;margin-top:4px;font-weight:400}
+.now{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;padding:8px 18px}
+.now div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.now small{display:block;font-size:13px;color:var(--mut)}
+.now b{font-size:30px;line-height:1.1}
+.now .u{font-size:15px;color:var(--mut);margin-left:3px}
+.rng{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 18px 0}
+.read{font-size:14px;color:var(--mut);min-height:21px;padding:6px 18px 0}
+.fig{position:relative;height:244px;margin:4px 10px 0}
+.fig.sm{height:170px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
+.ft{font-size:13px;font-weight:500;padding:12px 18px 0;display:flex;gap:14px;flex-wrap:wrap}
+.ft i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.msg{padding:30px 18px;color:var(--mut)}
+</style>
+<dialog id="dlg" aria-labelledby="dt">
+  <div class="dh"><h3 id="dt"></h3><button class="star" id="dstar" aria-label="Favorit"></button><button class="btn" id="dclose">Schließen</button></div>
+  <div class="now" id="dnow"></div>
+  <div class="rng"><div class="seg" role="group" aria-label="Zeitraum"><button data-h="24" aria-pressed="false">24 h</button><button data-h="48" aria-pressed="true">48 h</button><button data-h="168" aria-pressed="false">7 Tage</button></div><button class="btn" id="shb" aria-pressed="false"></button></div>
+  <div class="read" id="shn"></div>
+  <div id="dcharts"></div>
+  <div style="height:18px"></div>
+</dialog>
+
+<script>
+{
+const SRC=[
+  {id:'noe',short:'NÖ',url:'https://lawinen.at/smet/noe/stations_noe.geojson'},
+  {id:'stm',short:'Stmk',url:'https://lawinen.at/smet/stm/stations_stm.geojson'}];
+const KMH=3.6, TZ='Europe/Vienna', FKEY='windNoeStmk.favs';
+const DIRS=['N','NNO','NO','ONO','O','OSO','SO','SSO','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>typeof v==='number'&&isFinite(v)?v:null;
+const f0=v=>v==null?'–':Math.round(v).toLocaleString('de-AT');
+const f1=v=>v==null?'–':v.toLocaleString('de-AT',{minimumFractionDigits:1,maximumFractionDigits:1});
+const dirTxt=d=>d==null?'–':DIRS[Math.round(d/22.5)%16];
+const gl=g=>g==null?'g0':g<20?'g0':g<40?'g1':g<60?'g2':g<90?'g3':'g4';
+const toC=k=>k==null?null:(k>150?k-273.15:k);
+const STAR='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3L2.9 9.5l6.3-.9z" fill="currentColor" fill-opacity="VAR" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+const star=on=>STAR.replace('VAR',on?'1':'0');
+const arrow=(d,s=26)=>d==null?'':`<svg width="${s}" height="${s}" viewBox="-12 -12 24 24" aria-hidden="true"><circle r="11" fill="none" stroke="var(--line)"/><g transform="rotate(${d+180})"><path d="M0 -9 L5 3 L0 0.5 L-5 3Z" fill="var(--acc)"/><line y1="0" y2="8" stroke="var(--acc)" stroke-width="2"/></g></svg>`;
+const ago=d=>{if(!d)return'';const m=Math.round((Date.now()-d)/60000);return m<60?`vor ${Math.max(m,0)} min`:m<180?`vor ${Math.floor(m/60)} h ${m%60} min`:m<2880?`vor ${Math.round(m/60)} h`:`vor ${Math.round(m/1440)} Tagen`};
+
+let ST=[], favs=new Set(), F={r:'all',q:'',sort:'name'}, cur=null, hours=48, series=null;
+try{favs=new Set(JSON.parse(localStorage.getItem(FKEY)||'[]'))}catch(e){}
+const saveF=()=>{try{localStorage.setItem(FKEY,JSON.stringify([...favs]))}catch(e){}};
+
+async function load(){
+  $('#st').innerHTML='<span class="dot"></span>Lade Stationsdaten …';
+  const res=await Promise.allSettled(SRC.map(s=>fetch(s.url,{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()})));
+  const out=[];let fail=[];
+  res.forEach((r,i)=>{const s=SRC[i];
+    if(r.status!=='fulfilled'){fail.push(s.short);return}
+    for(const f of r.value.features||[]){const p=f.properties||{};
+      if(!('VW' in p||'VW_MAX' in p||'DW' in p))continue;
+      const vw=num(p.VW),vx=num(p.VW_MAX);
+      out.push({key:s.id+':'+p.shortName,id:p.shortName,name:p.name||p.shortName,prov:s.id,provS:s.short,
+        alt:num(f.geometry?.coordinates?.[2]),region:p.microRegionID||'',op:p.operator||'',
+        wind:vw==null?null:vw*KMH,gust:vx==null?null:vx*KMH,dw:num(p.DW),ta:toC(num(p.TA)),
+        date:p.date?new Date(String(p.date).replace(' ','T')):null,urls:p.dataURLs||[]});
+    }});
+  if(out.length){ST=out;for(const st of ST)apply(st,CACHE.get(st.key))}
+  const t=new Date().toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit',timeZone:TZ});
+  $('#st').innerHTML=fail.length===SRC.length&&!ST.length
+    ?'<span class="dot err"></span>Daten konnten nicht geladen werden. In einer Vorschau, die externe Abfragen blockiert, funktioniert die Seite nicht – öffne die Datei direkt im Browser.'
+    :`<span class="dot ${fail.length?'err':'ok'}"></span>Stand ${esc(t)} Uhr${fail.length?' · Fehler bei '+esc(fail.join(', ')):''}<span id="chk"></span>`;
+  render();if(ST.length)checkAll();
+  if(cur){const n=ST.find(s=>s.key===cur.key);if(n){cur=n;renderNow()}}
+}
+
+function filtered(){
+  const q=F.q.trim().toLowerCase();
+  let a=ST.filter(s=>(F.r==='all'||s.prov===F.r)&&(!q||s.name.toLowerCase().includes(q)||s.id.toLowerCase().includes(q)));
+  const by={name:(x,y)=>x.name.localeCompare(y.name,'de'),gust:(x,y)=>(y.gust??-1)-(x.gust??-1),wind:(x,y)=>(y.wind??-1)-(x.wind??-1),alt:(x,y)=>(y.alt??0)-(x.alt??0)}[F.sort];
+  return a.sort(by);
+}
+/* Aktualität nach dem Zeitstempel der letzten echten Windmessung in der Messdatei
+   (das 'date' der Stationsliste ist nur der Erstellungszeitpunkt der Liste) */
+const old=s=>s.chk==='ok'&&(!s.mt||Date.now()-s.mt>120*60e3);
+const fr=s=>{if(!s.chk)return'<span class="fr n">Messzeit wird geprüft …</span>';
+  if(s.chk==='err'||!s.mt)return'<span class="fr n" title="Messdatei nicht lesbar – Werte aus der Stationsliste, Zeitpunkt unbekannt">Messzeit unbekannt</span>';
+  const m=(Date.now()-s.mt)/60e3;const c=m<=30?'g':m<=120?'o':'r';
+  return(s.shift?`<span class="mut" title="Zeitstempel der Messdatei um +${s.shift} h korrigiert" style="font-weight:400">Zeit korr. · </span>`:'')+`<span class="fr ${c}" title="Letzte Windmessung ${esc(fmtT(s.mt,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}))} Uhr">${m>180?esc(fmtT(s.mt,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}))+' Uhr':esc(ago(s.mt))}</span>`};
+const CACHE=new Map();
+/* Zeitkorrektur je Station: manche Messdateien tragen Zeitstempel, die genau 24 h zu früh sind
+   (bekannt: Schneeberg Fischerhütte). Schaltet sich ab, wenn die Korrektur in die Zukunft führen würde. */
+const OKEY='windNoeStmk.offs';let OFFS={'noe:SCFI1':24};
+try{Object.assign(OFFS,JSON.parse(localStorage.getItem(OKEY)||'{}'))}catch(e){}
+const saveO=()=>{try{localStorage.setItem(OKEY,JSON.stringify(OFFS))}catch(e){}};
+function effective(key,raw){const h=OFFS[key]||0;if(!h)return{sm:raw,shift:0,skip:false};
+  const lv=lastVals(raw).mt;if(lv&&lv+h*3600e3>Date.now()+15*60e3)return{sm:raw,shift:0,skip:true};
+  return{sm:{...raw,T:raw.T.map(t=>t+h*3600e3)},shift:h,skip:false}}
+function build(key,raw){const e=effective(key,raw);return{st:'ok',raw,sm:e.sm,shift:e.shift,skip:e.skip,at:Date.now(),...lastVals(e.sm)}}let gen=0,rq=0,done=0;
+const soon=()=>{if(rq)return;rq=setTimeout(()=>{rq=0;render();if(cur)renderNow()},250)};
+const anyV=(sm,i)=>sm.wind[i]!=null||sm.gust[i]!=null||sm.dw[i]!=null||sm.ta[i]!=null;
+async function getSeries(s){let sm=null,err='keine Daten-URL';
+  for(const u of s.urls.slice(0,2)){try{const r=await loadSmet(u);if(r.T.some((_,i)=>anyV(r,i)))return r;sm=sm||r}catch(e){err=e.message}}
+  if(sm)return sm;throw new Error(err)}
+function lastVals(sm){const n=sm.T.length;let w=-1;
+  for(let i=n-1;i>=0;i--)if(sm.wind[i]!=null||sm.gust[i]!=null||sm.dw[i]!=null){w=i;break}
+  if(w<0)for(let i=n-1;i>=0;i--)if(anyV(sm,i)){w=i;break}
+  if(w<0)return{mt:null,vals:{wind:null,gust:null,dw:null,ta:null}};
+  const near=a=>{for(let i=w;i>=0&&sm.T[w]-sm.T[i]<=60*60e3;i--)if(a[i]!=null)return a[i];return null};
+  return{mt:sm.T[w],vals:{wind:near(sm.wind),gust:near(sm.gust),dw:near(sm.dw),ta:near(sm.ta)}}}
+function apply(s,c){if(!c)return;if(c.st==='ok'){s.chk='ok';s.mt=c.mt;s.shift=c.shift;s.skip=c.skip;Object.assign(s,c.vals)}else s.chk='err'}
+async function checkOne(s){let c;try{const sm=await getSeries(s);c=build(s.key,sm)}catch(e){c={st:'err',at:Date.now()}}
+  CACHE.set(s.key,c);const t=ST.find(x=>x.key===s.key);if(t)apply(t,c);return c}
+async function checkAll(){const g=++gen;done=0;
+  const q=[...ST].sort((a,b)=>favs.has(b.key)-favs.has(a.key));const tot=q.length;
+  const prog=()=>{const e=$('#chk');if(e)e.textContent=done<tot?` · Messzeiten geprüft ${done}/${tot}`:''};
+  const worker=async()=>{while(q.length&&g===gen){await checkOne(q.shift());done++;prog();soon()}};
+  await Promise.all(Array.from({length:6},worker));prog()}
+
+function render(){
+  const a=filtered();
+  $('#cnt').textContent=ST.length?`${a.length} von ${ST.length} Windstationen`:'';
+  $('#list').innerHTML=`<div class="row hd"><span></span><span>Station</span><span class="v">Wind</span><span class="v">Böen</span><span class="v">Richtung</span><span class="v">Temp.</span></div>`+
+   (a.length?a.map(s=>`<div class="row${old(s)?' old':''}" data-k="${esc(s.key)}">
+    <button class="star" data-f="${esc(s.key)}" aria-pressed="${favs.has(s.key)}" aria-label="Favorit ${esc(s.name)}">${star(favs.has(s.key))}</button>
+    <div class="nm"><b>${esc(s.name)}</b><span>${f0(s.alt)} m · ${esc(s.provS)} · ${fr(s)}</span></div>
+    <span class="v cw" data-l="Wind">${f0(s.wind)} <span class="mut">km/h</span></span>
+    <span class="v cg" data-l="Böen"><span class="chip ${gl(s.gust)}">${f0(s.gust)}</span></span>
+    <span class="dir cd" data-l="Richtung">${esc(dirTxt(s.dw))} ${arrow(s.dw,22)}</span>
+    <span class="v ct" data-l="Temp.">${s.ta==null?'–':f1(s.ta)+' °C'}</span></div>`).join('')
+   :`<div class="msg">${ST.length?'Keine Station passt zur Suche.':'Noch keine Daten.'}</div>`);
+  const fv=ST.filter(s=>favs.has(s.key)).sort((x,y)=>x.name.localeCompare(y.name,'de'));
+  $('#favs').innerHTML=fv.length?fv.map(s=>`<div class="fc${old(s)?' old':''}" data-k="${esc(s.key)}">
+    <button class="star" data-f="${esc(s.key)}" aria-pressed="true" aria-label="Favorit entfernen">${star(true)}</button>
+    <div class="nm">${esc(s.name)}</div><div class="meta">${f0(s.alt)} m · ${esc(s.provS)} · ${fr(s)}</div>
+    <div class="big"><div><small>Wind</small><b>${f0(s.wind)}</b></div><div><small>Böen km/h</small><b><span class="chip ${gl(s.gust)}" style="font-size:inherit;padding:0 10px">${f0(s.gust)}</span></b></div></div>
+    <div class="cmp">${arrow(s.dw,56)}</div>
+    <div class="sub">aus ${esc(dirTxt(s.dw))}${s.dw==null?'':' ('+f0(s.dw)+'°)'}${s.ta==null?'':' · '+f1(s.ta)+' °C'}</div></div>`).join('')
+   :(favs.size&&!ST.length?'<div class="empty">Favoriten werden geladen …</div>':'<div class="empty">Noch keine Favoriten. Tippe in der Liste auf den Stern einer Station, um sie hier anzuheften.</div>');
+}
+
+function toggleFav(k){favs.has(k)?favs.delete(k):favs.add(k);saveF();render();if(cur&&cur.key===k)$('#dstar').outerHTML=dstarHTML()}
+const dstarHTML=()=>`<button class="star" id="dstar" aria-pressed="${favs.has(cur.key)}" aria-label="Favorit">${star(favs.has(cur.key))}</button>`;
+
+document.addEventListener('click',e=>{
+  const fb=e.target.closest('[data-f]');if(fb){e.stopPropagation();toggleFav(fb.dataset.f);return}
+  if(e.target.closest('#dstar')){toggleFav(cur.key);return}
+  const r=e.target.closest('[data-k]');if(r&&!e.target.closest('dialog'))openSt(r.dataset.k);
+});
+$('#q').addEventListener('input',e=>{F.q=e.target.value;render()});
+$('#sort').addEventListener('change',e=>{F.sort=e.target.value;render()});
+document.querySelectorAll('.top .seg button').forEach(b=>b.addEventListener('click',()=>{F.r=b.dataset.r;document.querySelectorAll('.top .seg button').forEach(x=>x.setAttribute('aria-pressed',x===b));render()}));
+$('#reload').addEventListener('click',load);
+$('#dclose').addEventListener('click',()=>$('#dlg').close());
+$('#shb').addEventListener('click',()=>{if(!cur)return;const k=cur.key;OFFS[k]=OFFS[k]?0:24;saveO();
+  const c=CACHE.get(k);if(c&&c.raw){const n=build(k,c.raw);CACHE.set(k,n);const t=ST.find(x=>x.key===k);if(t)apply(t,n);cur=t||cur;series=n.sm;drawAll()}
+  renderNow();render()});
+$('#dlg').addEventListener('close',()=>{cur=null;series=null});
+document.querySelectorAll('.rng button').forEach(b=>b.addEventListener('click',()=>{hours=+b.dataset.h;document.querySelectorAll('.rng button').forEach(x=>x.setAttribute('aria-pressed',x===b));drawAll()}));
+
+/* ---------- Detail ---------- */
+function renderNow(){const s=cur;
+  $('#dt').innerHTML=`${esc(s.name)}<span class="mut">${f0(s.alt)} m · ${esc(s.provS)} · ${esc(s.region)} · ${esc(s.op)} · Messung ${fr(s)}</span>`;
+  $('#dstar').outerHTML=dstarHTML();
+  {const on=!!OFFS[s.key],b=$('#shb');b.setAttribute('aria-pressed',on);b.textContent=`Zeitkorrektur +24 h: ${on?'an':'aus'}`;
+   $('#shn').textContent=s.shift?`Zeitstempel dieser Station werden um +${s.shift} h korrigiert, weil die Messdatei die Werte mit dem Datum des Vortags liefert.`
+     :s.skip?'Zeitkorrektur ist eingestellt, aber derzeit nicht nötig: die Zeitstempel der Messdatei sind wieder aktuell.':''}
+  $('#dnow').innerHTML=`<div><small>Wind</small><b>${f0(s.wind)}</b><span class="u">km/h</span></div>
+   <div><small>Böen</small><b>${f0(s.gust)}</b><span class="u">km/h</span></div>
+   <div style="display:flex;align-items:center;gap:10px"><div style="padding:0;border:0;background:none">${arrow(s.dw,48)}</div><div style="padding:0;border:0;background:none"><small>Richtung (aus)</small><b>${esc(dirTxt(s.dw))}</b><span class="u">${s.dw==null?'':f0(s.dw)+'°'}</span></div></div>
+   ${s.ta==null?'':`<div><small>Temperatur</small><b>${f1(s.ta)}</b><span class="u">°C</span></div>`}`;
+}
+async function openSt(k){
+  cur=ST.find(s=>s.key===k);if(!cur)return;series=null;renderNow();
+  $('#dcharts').innerHTML='<div class="msg">Lade Verlauf der letzten 7 Tage …</div>';
+  const d=$('#dlg');if(!d.open)d.showModal();
+  const want=cur.key;
+  let c=CACHE.get(want);
+  if(!c||c.st!=='ok'||Date.now()-c.at>10*60e3)c=await checkOne(cur);
+  cur=ST.find(s=>s.key===want)||cur;
+  if(!cur||cur.key!==want)return;
+  renderNow();render();
+  if(c.st==='ok'){series=c.sm;drawAll()}
+  else $('#dcharts').innerHTML='<div class="msg">Verlauf konnte nicht geladen werden (Wochen- und Jahresdatei nicht erreichbar).</div>';
+}
+async function loadSmet(url){
+  if(!url)throw new Error('keine Daten-URL');
+  const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);
+  const buf=new Uint8Array(await r.arrayBuffer());let txt;
+  if(buf[0]===0x1f&&buf[1]===0x8b){
+    if(!('DecompressionStream' in window))throw new Error('Browser kann gzip nicht entpacken');
+    txt=await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  }else txt=new TextDecoder().decode(buf);
+  return parseSmet(txt);
+}
+function parseSmet(txt){
+  const H={},rows=[];let sec='';
+  for(const raw of txt.split(/\r?\n/)){const l=raw.trim();if(!l||l.startsWith('#'))continue;
+    if(l[0]==='['){sec=l.toUpperCase();continue}
+    if(sec==='[HEADER]'){const i=l.indexOf('=');if(i>0)H[l.slice(0,i).trim().toLowerCase()]=l.slice(i+1).trim()}
+    else if(sec==='[DATA]')rows.push(l.split(/\s+/));}
+  const fields=(H.fields||'').split(/\s+/),nod=parseFloat(H.nodata??'-999');
+  const mul=(H.units_multiplier||'').split(/\s+/).map(Number),off=(H.units_offset||'').split(/\s+/).map(Number);
+  const ti=fields.indexOf('timestamp');if(ti<0)throw new Error('Format ohne Zeitstempel');
+  const tz=parseFloat(H.tz||'0'),tzs=(tz<0?'-':'+')+String(Math.floor(Math.abs(tz))).padStart(2,'0')+':'+String(Math.round(Math.abs(tz)%1*60)).padStart(2,'0');
+  const col=n=>fields.indexOf(n);
+  const ix={vw:col('VW'),vx:col('VW_MAX'),dw:col('DW'),ta:col('TA'),rh:col('RH'),td:col('TD')};
+  const T=[],S={vw:[],vx:[],dw:[],ta:[],rh:[],td:[]};
+  for(const r of rows){let ts=r[ti];if(!/(Z|[+-]\d\d:?\d\d)$/.test(ts))ts+=tzs;const t=Date.parse(ts);if(!isFinite(t))continue;T.push(t);
+    for(const k in ix){const i=ix[k];let v=i<0?NaN:parseFloat(r[i]);
+      if(!isFinite(v)||v===nod||v<=-776){S[k].push(null);continue}
+      if(isFinite(mul[i]))v*=mul[i];if(isFinite(off[i]))v+=off[i];S[k].push(v)}}
+  const ta=S.ta.map(toC);
+  /* Taupunkt: direkt aus TD, sonst Magnus-Formel (über Wasser) aus TA und RH */
+  const td=ta.map((t,i)=>{const d=S.td[i];if(d!=null)return toC(d);let h=S.rh[i];if(t==null||h==null)return null;if(h>1.5)h/=100;if(h<=0)return null;h=Math.min(h,1);
+    const g=Math.log(h)+17.62*t/(243.12+t);return 243.12*g/(17.62-g)});
+  return{T,wind:S.vw.map(v=>v==null?null:v*KMH),gust:S.vx.map(v=>v==null?null:v*KMH),dw:S.dw,ta,td,has:{wind:ix.vw>=0||ix.vx>=0,dw:ix.dw>=0,ta:ix.ta>=0,td:td.some(v=>v!=null)}};
+}
+const fmtT=(t,o)=>new Date(t).toLocaleString('de-AT',{timeZone:TZ,...o});
+const HF=new Intl.DateTimeFormat('en-GB',{timeZone:TZ,hour:'2-digit',hourCycle:'h23'});
+function drawAll(){
+  if(!series)return;const s=series;
+  const ok=i=>s.wind[i]!=null||s.gust[i]!=null||s.dw[i]!=null||s.ta[i]!=null;
+  let li=s.T.length-1;while(li>=0&&!ok(li))li--;
+  if(li<0){$('#dcharts').innerHTML='<div class="msg">Die Verlaufsdatei dieser Station enthält derzeit keine Messwerte. Die aktuellen Werte oben stammen aus der Stationsübersicht.</div>';return}
+  /* Zeitachse endet bei der letzten echten Messung, nicht bei leeren Zeilen am Dateiende */
+  const t1=s.T[li],t0=t1-hours*3600e3;
+  const i0=s.T.findIndex(t=>t>=t0);const sl=a=>a.slice(i0<0?0:i0);
+  const V={T:sl(s.T),wind:sl(s.wind),gust:sl(s.gust),dw:sl(s.dw),ta:sl(s.ta),td:sl(s.td||[]),t0,t1};
+  if(!V.T.length){$('#dcharts').innerHTML='<div class="msg">Keine Messwerte im gewählten Zeitraum.</div>';return}
+  const hasTD=V.td.some(v=>v!=null),hasT=(s.has.ta&&V.ta.some(v=>v!=null))||hasTD,hasD=s.has.dw&&V.dw.some(v=>v!=null);
+  const lag=Date.now()-t1>3*3600e3?`<div class="read" style="color:var(--ink)">Hinweis: Der Verlauf endet ${esc(fmtT(t1,{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}))} Uhr – neuere Werte fehlen in der Verlaufsdatei dieser Station.</div>`:'';
+  $('#dcharts').innerHTML=lag+`<div class="read" id="rd">Über das Diagramm fahren oder tippen für Einzelwerte.</div>
+   <div class="ft"><span><i style="background:var(--wind)"></i>Wind (Mittel)</span><span><i style="background:var(--acc)"></i>Böen</span><span class="mut">km/h</span></div><div class="fig"><svg id="c1"></svg></div>
+   ${hasD?'<div class="ft">Windrichtung (aus)</div><div class="fig sm"><svg id="c2"></svg></div>':''}
+   ${hasT?'<div class="ft"><span><i style="background:var(--temp)"></i>Temperatur</span>'+(hasTD?'<span><i style="background:repeating-linear-gradient(90deg,var(--dew) 0 5px,transparent 5px 8px)"></i>Taupunkt</span>':'')+'<span class="mut">°C</span></div><div class="fig sm"><svg id="c3"></svg></div>':''}`;
+  const figs=[['#c1','wind'],['#c2','dir'],['#c3','temp']].filter(([q])=>$(q));
+  figs.forEach(([q,kind])=>{const svg=$(q);const draw=()=>chart(svg,kind,V);const ro=new ResizeObserver(draw);ro.observe(svg);
+    const mv=e=>{const b=svg.getBoundingClientRect();const L=38,R=12;const x=Math.min(Math.max(e.clientX-b.left,L),b.width-R);const t=V.t0+(x-L)/(b.width-L-R)*(V.t1-V.t0);hover(t,V)};
+    svg.addEventListener('pointermove',mv);svg.addEventListener('pointerdown',mv);svg.addEventListener('pointerleave',()=>hover(null,V))});
+}
+function hover(t,V){
+  document.querySelectorAll('.xh').forEach(l=>l.remove());
+  if(t==null){$('#rd').textContent='Über das Diagramm fahren oder tippen für Einzelwerte.';return}
+  let lo=0,hi=V.T.length-1;while(hi-lo>1){const m=(lo+hi)>>1;V.T[m]<t?lo=m:hi=m}const i=Math.abs(V.T[lo]-t)<Math.abs(V.T[hi]-t)?lo:hi;
+  $('#rd').textContent=`${fmtT(V.T[i],{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})} · Wind ${f0(V.wind[i])} km/h · Böen ${f0(V.gust[i])} km/h · aus ${dirTxt(V.dw[i])}${V.dw[i]==null?'':' '+f0(V.dw[i])+'°'}${V.ta[i]==null?'':' · '+f1(V.ta[i])+' °C'}${V.td[i]==null?'':' · Taupunkt '+f1(V.td[i])+' °C'+(V.ta[i]==null?'':' (Spread '+f1(V.ta[i]-V.td[i])+' K)')}`;
+  document.querySelectorAll('#dcharts svg').forEach(svg=>{const W=svg.clientWidth,H=svg.clientHeight,L=38,R=12;const x=L+(V.T[i]-V.t0)/(V.t1-V.t0)*(W-L-R);
+    svg.insertAdjacentHTML('beforeend',`<line class="xh" x1="${x}" x2="${x}" y1="8" y2="${H-38}" stroke="var(--ink)" stroke-opacity=".45" stroke-dasharray="3 3"/>`)});
+}
+function chart(svg,kind,V){
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;const L=38,R=12,T=8,B=38,pw=W-L-R,ph=H-T-B;
+  const X=t=>L+(t-V.t0)/(V.t1-V.t0)*pw;let lo,hi,ticks;
+  if(kind==='wind'){const m=Math.max(10,...V.gust.filter(v=>v!=null),...V.wind.filter(v=>v!=null));hi=Math.ceil(m*1.08/10)*10;lo=0;const st=hi>100?40:hi>50?20:10;ticks=[];for(let v=0;v<=hi;v+=st)ticks.push(v)}
+  else if(kind==='dir'){lo=0;hi=360;ticks=[0,90,180,270,360]}
+  else{const a=V.ta.concat(V.td).filter(v=>v!=null);lo=Math.floor(Math.min(...a)-1);hi=Math.ceil(Math.max(...a)+1);const st=hi-lo>16?5:hi-lo>8?2:1;ticks=[];for(let v=Math.ceil(lo/st)*st;v<=hi;v+=st)ticks.push(v)}
+  const Y=v=>T+ph-(v-lo)/(hi-lo)*ph;
+  let g='';
+  for(const v of ticks){g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" ${kind==='temp'&&v===0?'stroke-width="1.6"':''}/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end" font-size="12" fill="var(--mut)">${kind==='dir'?['N','O','S','W','N'][v/90]:v}</text>`}
+  /* Zeitachse: Zeile 1 Uhrzeit, Zeile 2 Datum (um Mitternacht und am linken Rand) */
+  const day=24*3600e3,span=V.t1-V.t0,narrow=W<520;
+  const stepH=span>3*day?24:span>day?(narrow?12:6):(narrow?6:3);
+  const hourOf=t=>+HF.format(t)%24;
+  const dateLab=t=>fmtT(t,{weekday:'short',day:'2-digit',month:'2-digit'}).replace(/,/g,'').replace(/\.(?= )/,'');
+  const sd=new Date(V.t0);sd.setMinutes(0,0,0);let tt=sd.getTime();let first=true;
+  g+=`<line x1="${L}" x2="${W-R}" y1="${T+ph}" y2="${T+ph}" stroke="var(--mut)" stroke-opacity=".6"/>`;
+  if(stepH===24){/* 7 Tage: Linie um Mitternacht, Datum in der Tagesmitte, Länge nach Platz */
+    const pxDay=pw/(span/day);
+    const lab=t=>pxDay>=72?dateLab(t):pxDay>=42?fmtT(t,{day:'2-digit',month:'2-digit'}):fmtT(t,{day:'2-digit'})+'.';
+    while(tt<=V.t1){if(tt>=V.t0){const hh=hourOf(tt),x=X(tt);
+        if(hh===0)g+=`<line x1="${x}" x2="${x}" y1="${T}" y2="${T+ph+4}" stroke="var(--mut)" stroke-opacity=".6"/>`;
+        if(hh===12&&x-L>14&&W-R-x>14)g+=`<text x="${x}" y="${T+ph+17}" text-anchor="middle" font-size="12" font-weight="500" fill="var(--ink)">${esc(lab(tt))}</text>`}
+      tt+=3600e3}
+    tt=Infinity}
+  while(tt<=V.t1){if(tt>=V.t0){const hh=hourOf(tt);
+      if(hh%stepH===0){const x=X(tt),mid=hh===0;
+        g+=`<line x1="${x}" x2="${x}" y1="${T}" y2="${T+ph+4}" stroke="${mid?'var(--mut)':'var(--line)'}" stroke-opacity="${mid?.6:1}"/>`;
+        const anc=x-L<30?'start':W-R-x<30?'end':'middle';
+        if(stepH<24)g+=`<text x="${x}" y="${T+ph+17}" text-anchor="${anc}" font-size="12" fill="var(--mut)">${String(hh).padStart(2,'0')}:00</text>`;
+        if(mid||first||stepH===24)g+=`<text x="${x}" y="${T+ph+(stepH<24?32:17)}" text-anchor="${anc}" font-size="12" font-weight="500" fill="var(--ink)">${esc(dateLab(tt))}</text>`;
+        first=false}}
+    tt+=3600e3}
+  /* Lücken bis 90 min werden überbrückt (manche Stationen melden nur alle 20–60 min, dazwischen leere Zeilen) */
+  const path=(arr,col,w,dash)=>{let d='',last=null;V.T.forEach((t,i)=>{const v=arr[i];if(v==null)return;d+=(last!=null&&t-last<=90*60e3?'L':'M')+X(t).toFixed(1)+' '+Y(v).toFixed(1);last=t});return`<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"${dash?` stroke-dasharray="${dash}"`:''}/>`};
+  if(kind==='wind'){g+=path(V.gust,'var(--acc)',1.8)+path(V.wind,'var(--wind)',2)}
+  else if(kind==='temp'){g+=path(V.td,'var(--dew)',2,'5 3')+path(V.ta,'var(--temp)',2)}
+  else{const r=V.T.length>400?1.6:2.4;V.T.forEach((t,i)=>{const v=V.dw[i];if(v!=null)g+=`<circle cx="${X(t).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="${r}" fill="var(--wind)"/>`})}
+  svg.innerHTML=g;
+}
+
+render();load();setInterval(load,10*60*1000);
+/* Alter der Messungen jede Minute neu bewerten */
+setInterval(()=>{render();if(cur)renderNow()},60*1000);
+}
+</script>
+</body>
+</html>
